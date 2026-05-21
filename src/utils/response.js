@@ -33,4 +33,14 @@ const ok = (res, data = null, code = 200, message) =>
 const error = (res, message = 'Internal server error', code = 500, errors) =>
   build(res, code, { success: false, message, ...(errors && { errors }) });
 
-module.exports = { ok, error };
+/**
+ * PRD-standard error envelope: { success: false, error: { code, message } }
+ */
+const fail = (res, message, httpCode = 500, errorCode = 'SERVER_ERROR', details) =>
+  build(res, httpCode, {
+    success: false,
+    error: { code: errorCode, message },
+    ...(details && { errors: details }),
+  });
+
+module.exports = { ok, error, fail };

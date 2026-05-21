@@ -1,6 +1,6 @@
 'use strict';
 
-const required = ['DB_NAME', 'DB_USER', 'DB_PASSWORD', 'DB_HOST'];
+const required = ['DB_NAME', 'DB_USER', 'DB_PASSWORD', 'DB_HOST', 'JWT_SECRET'];
 
 for (const key of required) {
   if (!process.env[key]) {
@@ -26,8 +26,32 @@ module.exports = {
       idle: 10000,
     },
     logging: process.env.NODE_ENV !== 'production',
+    ssl: process.env.DB_SSL === 'true',
+    dialectOptions:
+      process.env.DB_SSL === 'true'
+        ? { ssl: { require: true, rejectUnauthorized: false } }
+        : {},
   },
   corsOrigins: process.env.CORS_ORIGINS || '*',
   rateLimitWindowMs: parseInt(process.env.RATE_LIMIT_WINDOW_MS, 10) || 60000,
   rateLimitMax: parseInt(process.env.RATE_LIMIT_MAX, 10) || 100,
+  jwt: {
+    secret: process.env.JWT_SECRET,
+    accessExpiresIn: process.env.JWT_ACCESS_EXPIRES || '1h',
+    refreshExpiresIn: process.env.JWT_REFRESH_EXPIRES || '30d',
+    refreshCookieName: process.env.JWT_REFRESH_COOKIE_NAME || 'cnc_refresh',
+  },
+  firebase: {
+    projectId: process.env.FIREBASE_PROJECT_ID,
+    clientEmail: process.env.FIREBASE_CLIENT_EMAIL,
+    privateKey: process.env.FIREBASE_PRIVATE_KEY
+      ? process.env.FIREBASE_PRIVATE_KEY.replace(/\\n/g, '\n')
+      : undefined,
+    serviceAccountPath: process.env.FIREBASE_SERVICE_ACCOUNT_PATH,
+  },
+  auth: {
+    devBypass: process.env.AUTH_DEV_BYPASS === 'true',
+    otpRateLimitWindowMs: parseInt(process.env.OTP_RATE_LIMIT_WINDOW_MS, 10) || 15 * 60 * 1000,
+    otpRateLimitMax: parseInt(process.env.OTP_RATE_LIMIT_MAX, 10) || 10,
+  },
 };

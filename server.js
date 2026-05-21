@@ -3,7 +3,10 @@
 require('dotenv').config();
 const app = require('./src/app');
 const logger = require('./src/config/logger');
+const { initFirebase } = require('./src/config/firebase');
 const { sequelize } = require('./src/models');
+
+initFirebase();
 
 const PORT = process.env.PORT || 3000;
 const HOST = process.env.HOST || '0.0.0.0';
