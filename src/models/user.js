@@ -89,6 +89,28 @@ module.exports = (sequelize, DataTypes) => {
     },
   );
 
+  User.prototype.toAdminJSON = function toAdminJSON({ reportCount = 0 } = {}) {
+    return {
+      id: this.id,
+      name: this.name,
+      phone: this.phone,
+      ward: this.ward,
+      sectorNo: this.sectorNo,
+      profilePhoto: this.profilePhoto,
+      totalPoints: this.totalPoints,
+      badgeIds: this.badgeIds || [],
+      streakCount: this.streakCount,
+      profileComplete: User.isProfileComplete(this),
+      reportCount,
+      isBanned: this.isBanned,
+      banReason: this.banReason,
+      role: this.role,
+      lastActiveAt: this.lastActiveAt,
+      createdAt: this.createdAt,
+      updatedAt: this.updatedAt,
+    };
+  };
+
   User.prototype.toProfileJSON = function toProfileJSON({ includePrivate = false } = {}) {
     const base = {
       id: this.id,

@@ -24,6 +24,12 @@ const ok = (res, data = null, code = 200, message) =>
   build(res, code, { success: true, ...(message && { message }), data });
 
 /**
+ * Paginated success: { success, data, meta: { page, limit, total, totalPages } }
+ */
+const okPaginated = (res, data, meta, code = 200) =>
+  build(res, code, { success: true, data, meta });
+
+/**
  * Send an error response.
  * @param {import('express').Response} res
  * @param {string}  message
@@ -43,4 +49,4 @@ const fail = (res, message, httpCode = 500, errorCode = 'SERVER_ERROR', details)
     ...(details && { errors: details }),
   });
 
-module.exports = { ok, error, fail };
+module.exports = { ok, okPaginated, error, fail };

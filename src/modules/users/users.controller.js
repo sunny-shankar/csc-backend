@@ -48,10 +48,50 @@ const getPublicProfile = async (req, res, next) => {
   }
 };
 
+const listUsers = async (req, res, next) => {
+  try {
+    const result = await usersService.listUsers(req.query);
+    return response.okPaginated(res, result.users, result.meta);
+  } catch (err) {
+    return next(err);
+  }
+};
+
+const getUserById = async (req, res, next) => {
+  try {
+    const data = await usersService.getUserByIdAdmin(req.params.id);
+    return response.ok(res, data);
+  } catch (err) {
+    return next(err);
+  }
+};
+
+const banUser = async (req, res, next) => {
+  try {
+    const data = await usersService.banUser(req.params.id, req.body.reason);
+    return response.ok(res, data);
+  } catch (err) {
+    return next(err);
+  }
+};
+
+const unbanUser = async (req, res, next) => {
+  try {
+    const data = await usersService.unbanUser(req.params.id);
+    return response.ok(res, data);
+  } catch (err) {
+    return next(err);
+  }
+};
+
 module.exports = {
   getMe,
   updateMe,
   registerFcmToken,
   removeFcmToken,
   getPublicProfile,
+  listUsers,
+  getUserById,
+  banUser,
+  unbanUser,
 };

@@ -1,7 +1,50 @@
 'use strict';
 
+const { Op } = require('sequelize');
 const { User, FcmToken } = require('../../models');
 const AppError = require('../../utils/AppError');
+
+const parsePagination = (query = {}) => {
+  const page = Math.max(1, parseInt(query.page, 10) || 1);
+  const limit = Math.min(100, Math.max(1, parseInt(query.limit, 10) || 20));
+  return { page, limit, offset: (page - 1) * limit };
+};
+
+const buildListWhere = (query) => {
+  const where = {};
+
+  if (query.ward) {
+    where.ward = query.ward;
+  }
+
+  if (query.banned === 'true') {
+    where.isBanned = true;
+  } else if (query.banned === 'false') {
+    where.isBanned = false;
+  }
+
+  if (query.dateFrom || query.dateTo) {
+    where.createdAt = {};
+    if (query.dateFrom) {
+      where.createdAt[Op.gte] = new Date(query.dateFrom);
+    }
+    if (query.dateTo) {
+      const end = new Date(query.dateTo);
+      end.setHours(23, 59, 59, 999);
+      where.createdAt[Op.lte] = end;
+    }
+  }
+
+  if (query.search) {
+    const term = `%${query.search.trim()}%`;
+    where[Op.or] = [
+      { name: { [Op.iLike]: term } },
+      { phone: { [Op.iLike]: term } },
+    ];
+  }
+
+  return where;
+};
 
 const getMe = async (userId) => {
   const user = await User.findByPk(userId);
@@ -92,10 +135,78 @@ const getPublicProfile = async (userId) => {
   };
 };
 
+const listUsers = async (query) => {
+  const { page, limit, offset } = parsePagination(query);
+  const where = buildListWhere(query);
+
+  const { rows, count } = await User.findAndCountAll({
+    where,
+    order: [['createdAt', 'DESC']],
+    limit,
+    offset,
+  });
+
+  return {
+    users: rows.map((u) => u.toAdminJSON({ reportCount: 0 })),
+    meta: {
+      page,
+      limit,
+      total: count,
+      totalPages: Math.ceil(count / limit) || 0,
+    },
+  };
+};
+
+const getUserByIdAdmin = async (userId) => {
+  const user = await User.findByPk(userId);
+  if (!user) throw new AppError('User not found', 404, 'NOT_FOUND');
+  return user.toAdminJSON({ reportCount: 0 });
+};
+
+const banUser = async (userId, reason) => {
+  const user = await User.findByPk(userId);
+  if (!user) throw new AppError('User not found', 404, 'NOT_FOUND');
+
+  if (user.role === 'admin') {
+    throw new AppError('Cannot ban an admin account', 403, 'FORBIDDEN');
+  }
+
+  if (user.isBanned) {
+    throw new AppError('User is already banned', 422, 'VALIDATION_ERROR');
+  }
+
+  await user.update({
+    isBanned: true,
+    banReason: reason,
+  });
+
+  return user.toAdminJSON({ reportCount: 0 });
+};
+
+const unbanUser = async (userId) => {
+  const user = await User.findByPk(userId);
+  if (!user) throw new AppError('User not found', 404, 'NOT_FOUND');
+
+  if (!user.isBanned) {
+    throw new AppError('User is not banned', 422, 'VALIDATION_ERROR');
+  }
+
+  await user.update({
+    isBanned: false,
+    banReason: null,
+  });
+
+  return user.toAdminJSON({ reportCount: 0 });
+};
+
 module.exports = {
   getMe,
   updateProfile,
   upsertFcmToken,
   removeFcmToken,
   getPublicProfile,
+  listUsers,
+  getUserByIdAdmin,
+  banUser,
+  unbanUser,
 };
