@@ -83,7 +83,7 @@ const findNearbyDuplicate = async (lat, lng, category, transaction) => {
     where: {
       category,
       status: { [Op.in]: DUPLICATE_STATUSES },
-      createdAt: { [Op.gte]: sevenDaysAgo },
+      created_at: { [Op.gte]: sevenDaysAgo },
     },
     transaction,
   });
@@ -245,14 +245,14 @@ const buildListWhere = (query, { userId, admin = false } = {}) => {
   }
 
   if (query.dateFrom || query.dateTo) {
-    where.createdAt = {};
+    where.created_at = {};
     if (query.dateFrom) {
-      where.createdAt[Op.gte] = new Date(query.dateFrom);
+      where.created_at[Op.gte] = new Date(query.dateFrom);
     }
     if (query.dateTo) {
       const end = new Date(query.dateTo);
       end.setHours(23, 59, 59, 999);
-      where.createdAt[Op.lte] = end;
+      where.created_at[Op.lte] = end;
     }
   }
 
@@ -263,23 +263,31 @@ const listReports = async (user, query, { admin = false } = {}) => {
   const { page, limit, offset } = parsePagination(query);
   const where = buildListWhere(query, { userId: user.id, admin });
 
-  const include = [
-    {
-      model: User,
-      as: 'submitter',
-      attributes: ['id', 'name', 'ward', 'phone'],
-      required: Boolean(query.ward),
-    },
-  ];
+  const needsSubmitter = admin || Boolean(query.ward);
+  const include = needsSubmitter
+    ? [
+        {
+          model: User,
+          as: 'submitter',
+          attributes: ['id', 'name', 'ward', 'phone'],
+          required: Boolean(query.ward),
+        },
+      ]
+    : [];
 
-  const { rows, count } = await Report.findAndCountAll({
+  const findOptions = {
     where,
     include,
-    order: [['createdAt', 'DESC']],
+    order: [['created_at', 'DESC']],
     limit,
     offset,
-    distinct: true,
-  });
+  };
+  if (include.length > 0) {
+    findOptions.distinct = true;
+    findOptions.col = 'id';
+  }
+
+  const { rows, count } = await Report.findAndCountAll(findOptions);
 
   return {
     reports: rows.map((r) => formatReport(r, { includeSubmitter: admin })),
@@ -304,7 +312,7 @@ const getReportById = async (reportId, user) => {
         model: ReportStatusHistory,
         as: 'statusHistory',
         separate: true,
-        order: [['createdAt', 'ASC']],
+        order: [['created_at', 'ASC']],
         include: [
           {
             model: User,
@@ -406,7 +414,7 @@ const exportReportsCsv = async (query) => {
         attributes: ['name', 'phone', 'ward'],
       },
     ],
-    order: [['createdAt', 'DESC']],
+    order: [['created_at', 'DESC']],
     limit: 10000,
   });
 

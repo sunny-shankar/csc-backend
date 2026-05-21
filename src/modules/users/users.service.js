@@ -24,14 +24,14 @@ const buildListWhere = (query) => {
   }
 
   if (query.dateFrom || query.dateTo) {
-    where.createdAt = {};
+    where.created_at = {};
     if (query.dateFrom) {
-      where.createdAt[Op.gte] = new Date(query.dateFrom);
+      where.created_at[Op.gte] = new Date(query.dateFrom);
     }
     if (query.dateTo) {
       const end = new Date(query.dateTo);
       end.setHours(23, 59, 59, 999);
-      where.createdAt[Op.lte] = end;
+      where.created_at[Op.lte] = end;
     }
   }
 
@@ -141,7 +141,7 @@ const listUsers = async (query) => {
 
   const { rows, count } = await User.findAndCountAll({
     where,
-    order: [['createdAt', 'DESC']],
+    order: [['created_at', 'DESC']],
     limit,
     offset,
   });
