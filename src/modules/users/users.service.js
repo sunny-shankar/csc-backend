@@ -1,7 +1,7 @@
 'use strict';
 
 const { Op } = require('sequelize');
-const { User, FcmToken } = require('../../models');
+const { User, FcmToken, Report } = require('../../models');
 const AppError = require('../../utils/AppError');
 
 const parsePagination = (query = {}) => {
@@ -146,8 +146,25 @@ const listUsers = async (query) => {
     offset,
   });
 
+  const userIds = rows.map((u) => u.id);
+  const countRows =
+    userIds.length > 0
+      ? await Report.findAll({
+          attributes: [
+            'submittedBy',
+            [Report.sequelize.fn('COUNT', Report.sequelize.col('id')), 'reportCount'],
+          ],
+          where: { submittedBy: { [Op.in]: userIds } },
+          group: ['submitted_by'],
+          raw: true,
+        })
+      : [];
+  const countByUser = Object.fromEntries(
+    countRows.map((r) => [r.submitted_by, parseInt(r.reportCount, 10)]),
+  );
+
   return {
-    users: rows.map((u) => u.toAdminJSON({ reportCount: 0 })),
+    users: rows.map((u) => u.toAdminJSON({ reportCount: countByUser[u.id] || 0 })),
     meta: {
       page,
       limit,
@@ -160,7 +177,8 @@ const listUsers = async (query) => {
 const getUserByIdAdmin = async (userId) => {
   const user = await User.findByPk(userId);
   if (!user) throw new AppError('User not found', 404, 'NOT_FOUND');
-  return user.toAdminJSON({ reportCount: 0 });
+  const reportCount = await Report.count({ where: { submittedBy: userId } });
+  return user.toAdminJSON({ reportCount });
 };
 
 const banUser = async (userId, reason) => {

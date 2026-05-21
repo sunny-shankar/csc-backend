@@ -146,6 +146,7 @@ module.exports = (sequelize, DataTypes) => {
   User.associate = (models) => {
     User.hasMany(models.FcmToken, { foreignKey: 'user_id', as: 'fcmTokens' });
     User.hasMany(models.RefreshToken, { foreignKey: 'user_id', as: 'refreshTokens' });
+    User.hasMany(models.Report, { foreignKey: 'submitted_by', as: 'reports' });
   };
 
   return User;

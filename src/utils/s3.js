@@ -1,0 +1,273 @@
+'use strict';
+
+const { randomUUID } = require('crypto');
+const {
+  PutObjectCommand,
+  GetObjectCommand,
+  HeadObjectCommand,
+} = require('@aws-sdk/client-s3');
+const { getSignedUrl } = require('@aws-sdk/s3-request-presigner');
+const sharp = require('sharp');
+const env = require('../config/env');
+const { getS3Client, isS3Configured } = require('../config/aws');
+const AppError = require('./AppError');
+
+const CONTENT_TYPE_EXT = {
+  'image/jpeg': 'jpg',
+  'image/png': 'png',
+  'image/webp': 'webp',
+};
+
+const ALLOWED_CONTENT_TYPES = Object.keys(CONTENT_TYPE_EXT);
+
+const requireS3 = () => {
+  if (!isS3Configured()) {
+    throw new AppError(
+      'S3 is not configured. Set AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY, and S3_BUCKET_NAME.',
+      503,
+      'SERVER_ERROR',
+    );
+  }
+  return getS3Client();
+};
+
+const sanitizeFileName = (fileName) => {
+  if (!fileName) return null;
+  const base = fileName.split(/[/\\]/).pop() || '';
+  const cleaned = base.replace(/[^a-zA-Z0-9._-]/g, '').slice(0, 100);
+  return cleaned || null;
+};
+
+const extensionFromContentType = (contentType, fileName) => {
+  const fromMime = CONTENT_TYPE_EXT[contentType];
+  if (fromMime) return fromMime;
+
+  const safeName = sanitizeFileName(fileName);
+  if (safeName && safeName.includes('.')) {
+    const ext = safeName.split('.').pop().toLowerCase();
+    if (['jpg', 'jpeg', 'png', 'webp'].includes(ext)) {
+      return ext === 'jpeg' ? 'jpg' : ext;
+    }
+  }
+
+  throw new AppError(
+    `Unsupported content type. Allowed: ${ALLOWED_CONTENT_TYPES.join(', ')}`,
+    422,
+    'VALIDATION_ERROR',
+  );
+};
+
+const buildObjectKey = (purpose, userId, { reportId, taskId }, ext) => {
+  const id = randomUUID();
+
+  switch (purpose) {
+    case 'avatar':
+      return `avatars/${userId}/${id}.${ext}`;
+    case 'report': {
+      const folder = reportId || `pending/${userId}`;
+      return `reports/${folder}/${id}.${ext}`;
+    }
+    case 'task': {
+      if (!taskId) {
+        throw new AppError('taskId is required for task uploads', 422, 'VALIDATION_ERROR');
+      }
+      return `tasks/${taskId}/${userId}/${id}.${ext}`;
+    }
+    default:
+      throw new AppError('Invalid upload purpose', 422, 'VALIDATION_ERROR');
+  }
+};
+
+const assertKeyOwnedByUser = (key, userId, purpose, { reportId, taskId }) => {
+  const allowedPrefixes = {
+    avatar: `avatars/${userId}/`,
+    report: reportId
+      ? `reports/${reportId}/`
+      : `reports/pending/${userId}/`,
+    task: taskId ? `tasks/${taskId}/${userId}/` : null,
+  };
+
+  const prefix = allowedPrefixes[purpose];
+  if (!prefix || !key.startsWith(prefix)) {
+    throw new AppError('Invalid or unauthorized object key', 403, 'FORBIDDEN');
+  }
+};
+
+const publicUrlForKey = (key) => {
+  if (env.s3.publicBaseUrl) {
+    const base = env.s3.publicBaseUrl.replace(/\/$/, '');
+    return `${base}/${key}`;
+  }
+  if (env.s3.bucket && env.s3.region) {
+    return `https://${env.s3.bucket}.s3.${env.s3.region}.amazonaws.com/${key}`;
+  }
+  return null;
+};
+
+const createPresignedUpload = async (userId, payload) => {
+  const client = requireS3();
+  const { purpose, contentType, fileName, reportId, taskId } = payload;
+  const ext = extensionFromContentType(contentType, fileName);
+  const key = buildObjectKey(purpose, userId, { reportId, taskId }, ext);
+
+  const command = new PutObjectCommand({
+    Bucket: env.s3.bucket,
+    Key: key,
+    ContentType: contentType,
+  });
+
+  const uploadUrl = await getSignedUrl(client, command, {
+    expiresIn: env.s3.presignUploadExpires,
+  });
+
+  return {
+    uploadUrl,
+    key,
+    contentType,
+    expiresIn: env.s3.presignUploadExpires,
+    maxBytes: env.s3.maxImageBytes,
+    publicUrl: publicUrlForKey(key),
+  };
+};
+
+const headObject = async (key) => {
+  const client = requireS3();
+  try {
+    return await client.send(
+      new HeadObjectCommand({
+        Bucket: env.s3.bucket,
+        Key: key,
+      }),
+    );
+  } catch (err) {
+    if (err.name === 'NotFound' || err.$metadata?.httpStatusCode === 404) {
+      throw new AppError('Uploaded file not found in storage', 404, 'NOT_FOUND');
+    }
+    throw err;
+  }
+};
+
+const getObjectBuffer = async (key) => {
+  const client = requireS3();
+  const response = await client.send(
+    new GetObjectCommand({
+      Bucket: env.s3.bucket,
+      Key: key,
+    }),
+  );
+
+  const chunks = [];
+  for await (const chunk of response.Body) {
+    chunks.push(chunk);
+  }
+  return Buffer.concat(chunks);
+};
+
+const putObjectBuffer = async (key, buffer, contentType) => {
+  const client = requireS3();
+  await client.send(
+    new PutObjectCommand({
+      Bucket: env.s3.bucket,
+      Key: key,
+      Body: buffer,
+      ContentType: contentType,
+    }),
+  );
+};
+
+const stripExifFromBuffer = async (buffer, contentType) => {
+  let pipeline = sharp(buffer, { failOn: 'none' }).rotate();
+
+  if (contentType === 'image/jpeg') {
+    pipeline = pipeline.jpeg({ quality: 85, mozjpeg: true });
+  } else if (contentType === 'image/png') {
+    pipeline = pipeline.png();
+  } else if (contentType === 'image/webp') {
+    pipeline = pipeline.webp({ quality: 85 });
+  }
+
+  return pipeline.toBuffer();
+};
+
+const confirmUpload = async (userId, { key, purpose, reportId, taskId }) => {
+  assertKeyOwnedByUser(key, userId, purpose, { reportId, taskId });
+
+  const head = await headObject(key);
+
+  if (head.ContentLength > env.s3.maxImageBytes) {
+    throw new AppError(
+      `Image exceeds maximum size of ${env.s3.maxImageBytes} bytes`,
+      422,
+      'VALIDATION_ERROR',
+    );
+  }
+
+  const contentType = head.ContentType || 'image/jpeg';
+  if (!ALLOWED_CONTENT_TYPES.includes(contentType)) {
+    throw new AppError('Invalid image content type', 422, 'VALIDATION_ERROR');
+  }
+
+  const original = await getObjectBuffer(key);
+  const stripped = await stripExifFromBuffer(original, contentType);
+  await putObjectBuffer(key, stripped, contentType);
+
+  return {
+    key,
+    contentType,
+    size: stripped.length,
+    publicUrl: publicUrlForKey(key),
+  };
+};
+
+const canUserAccessKey = (key, userId) => {
+  if (key.startsWith(`avatars/${userId}/`)) return true;
+  if (key.startsWith(`reports/pending/${userId}/`)) return true;
+  const parts = key.split('/');
+  return parts[0] === 'tasks' && parts[2] === userId;
+};
+
+const createPresignedDownload = async (userId, key) => {
+  const client = requireS3();
+
+  if (!canUserAccessKey(key, userId)) {
+    throw new AppError('Invalid or unauthorized object key', 403, 'FORBIDDEN');
+  }
+
+  await headObject(key);
+
+  const command = new GetObjectCommand({
+    Bucket: env.s3.bucket,
+    Key: key,
+  });
+
+  const downloadUrl = await getSignedUrl(client, command, {
+    expiresIn: env.s3.presignDownloadExpires,
+  });
+
+  return {
+    downloadUrl,
+    key,
+    expiresIn: env.s3.presignDownloadExpires,
+    publicUrl: publicUrlForKey(key),
+  };
+};
+
+const objectExists = (key) => headObject(key).then(() => true).catch((err) => {
+  if (err instanceof AppError && err.code === 'NOT_FOUND') return false;
+  throw err;
+});
+
+const isValidReportPhotoKey = (key, userId) =>
+  key.startsWith(`reports/pending/${userId}/`)
+  || /^reports\/[0-9a-f-]{36}\//i.test(key);
+
+module.exports = {
+  ALLOWED_CONTENT_TYPES,
+  createPresignedUpload,
+  confirmUpload,
+  createPresignedDownload,
+  objectExists,
+  isValidReportPhotoKey,
+  publicUrlForKey,
+  isS3Configured,
+};

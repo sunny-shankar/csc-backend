@@ -55,4 +55,17 @@ module.exports = {
     otpRateLimitWindowMs: parseInt(process.env.OTP_RATE_LIMIT_WINDOW_MS, 10) || 15 * 60 * 1000,
     otpRateLimitMax: parseInt(process.env.OTP_RATE_LIMIT_MAX, 10) || 10,
   },
+  s3: {
+    region: process.env.AWS_REGION || 'ap-south-1',
+    accessKeyId: process.env.AWS_ACCESS_KEY_ID,
+    secretAccessKey: process.env.AWS_SECRET_ACCESS_KEY,
+    bucket: process.env.S3_BUCKET_NAME,
+    endpoint: process.env.AWS_ENDPOINT || undefined,
+    forcePathStyle:
+      process.env.S3_FORCE_PATH_STYLE === 'true' || Boolean(process.env.AWS_ENDPOINT),
+    presignUploadExpires: parseInt(process.env.S3_PRESIGN_UPLOAD_EXPIRES, 10) || 900,
+    presignDownloadExpires: parseInt(process.env.S3_PRESIGN_DOWNLOAD_EXPIRES, 10) || 3600,
+    maxImageBytes: parseInt(process.env.S3_MAX_IMAGE_BYTES, 10) || 4 * 1024 * 1024,
+    publicBaseUrl: process.env.AWS_ENDPOINT || undefined,
+  },
 };
