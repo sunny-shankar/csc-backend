@@ -19,15 +19,6 @@ const clearRefreshCookie = (res) => {
   res.clearCookie(env.jwt.refreshCookieName, { path: '/api/v1/auth' });
 };
 
-const sendOtp = async (req, res, next) => {
-  try {
-    const data = await authService.sendOtp(req.body);
-    return response.ok(res, data);
-  } catch (err) {
-    return next(err);
-  }
-};
-
 const verifyOtp = async (req, res, next) => {
   try {
     const result = await authService.verifyOtp(req.body);
@@ -109,7 +100,6 @@ const logout = async (req, res, next) => {
 };
 
 module.exports = {
-  sendOtp,
   verifyOtp,
   verifyGoogle,
   verifyApple,

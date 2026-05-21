@@ -3,20 +3,15 @@
 const Joi = require('joi');
 
 const phoneSchema = Joi.string()
-  .pattern(/^\+91[6-9]\d{9}$/)
+  .pattern(/^(\+91[6-9]\d{9}|91[6-9]\d{9}|[6-9]\d{9})$/)
   .required()
   .messages({
     'string.pattern.base': 'Phone must be a valid Indian number (+91XXXXXXXXXX)',
   });
 
-const sendOtp = {
-  body: Joi.object({
-    phone: phoneSchema,
-  }),
-};
-
 const verifyOtp = {
   body: Joi.object({
+    phone: phoneSchema,
     idToken: Joi.string().min(10).required(),
     name: Joi.string().trim().min(1).max(255).optional(),
   }),
@@ -24,6 +19,7 @@ const verifyOtp = {
 
 const oauthToken = {
   body: Joi.object({
+    phone: phoneSchema,
     idToken: Joi.string().min(10).required(),
     name: Joi.string().trim().min(1).max(255).optional(),
   }),
@@ -36,7 +32,6 @@ const refresh = {
 };
 
 module.exports = {
-  sendOtp,
   verifyOtp,
   oauthToken,
   refresh,

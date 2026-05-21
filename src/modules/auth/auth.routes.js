@@ -10,19 +10,18 @@ const validators = require('./auth.validators');
 
 const router = Router();
 
-const otpRateLimiter = rateLimit({
+const authRateLimiter = rateLimit({
   windowMs: env.auth.otpRateLimitWindowMs,
   max: env.auth.otpRateLimitMax,
   standardHeaders: true,
   legacyHeaders: false,
   message: {
     success: false,
-    error: { code: 'RATE_LIMITED', message: 'Too many OTP requests. Try again later.' },
+    error: { code: 'RATE_LIMITED', message: 'Too many auth requests. Try again later.' },
   },
 });
 
-router.post('/send-otp', otpRateLimiter, validateJoi(validators.sendOtp), controller.sendOtp);
-router.post('/verify-otp', validateJoi(validators.verifyOtp), controller.verifyOtp);
+router.post('/verify-otp', authRateLimiter, validateJoi(validators.verifyOtp), controller.verifyOtp);
 router.post('/google', validateJoi(validators.oauthToken), controller.verifyGoogle);
 router.post('/apple', validateJoi(validators.oauthToken), controller.verifyApple);
 router.post('/refresh', validateJoi(validators.refresh), controller.refresh);

@@ -1,11 +1,24 @@
 'use strict';
 
 const fs = require('fs');
+const path = require('path');
 const admin = require('firebase-admin');
 const env = require('./env');
 const logger = require('./logger');
 
 let initialized = false;
+
+const resolveServiceAccountPath = (serviceAccountPath) => {
+  const resolved = path.isAbsolute(serviceAccountPath)
+    ? serviceAccountPath
+    : path.resolve(process.cwd(), serviceAccountPath);
+
+  if (!fs.existsSync(resolved)) {
+    throw new Error(`Firebase service account file not found: ${resolved}`);
+  }
+
+  return resolved;
+};
 
 const initFirebase = () => {
   if (initialized) return admin;
@@ -13,14 +26,18 @@ const initFirebase = () => {
   const { firebase } = env;
 
   if (firebase.serviceAccountPath) {
-    const serviceAccount = JSON.parse(
-      fs.readFileSync(firebase.serviceAccountPath, 'utf8'),
-    );
+    const resolvedPath = resolveServiceAccountPath(firebase.serviceAccountPath);
+    const serviceAccount = JSON.parse(fs.readFileSync(resolvedPath, 'utf8'));
+
     admin.initializeApp({
       credential: admin.credential.cert(serviceAccount),
+      projectId: firebase.projectId || serviceAccount.project_id,
     });
     initialized = true;
-    logger.info('Firebase Admin initialized from service account file');
+    logger.info('Firebase Admin initialized', {
+      projectId: serviceAccount.project_id,
+      serviceAccountPath: resolvedPath,
+    });
     return admin;
   }
 

@@ -5,6 +5,7 @@ const env = require('../../config/env');
 const { verifyFirebaseIdToken, isFirebaseConfigured } = require('../../config/firebase');
 const { User, RefreshToken } = require('../../models');
 const AppError = require('../../utils/AppError');
+const { normalizePhone, verifyPhoneFromClaims } = require('../../utils/phone');
 const {
   signAccessToken,
   generateRefreshToken,
@@ -21,9 +22,20 @@ const parseRefreshExpiry = () => {
   return value * multipliers[unit];
 };
 
-const resolveFirebaseClaims = async (idToken) => {
+const resolveFirebaseClaims = async (idToken, requestPhone, { requireTokenPhone = false } = {}) => {
   if (isFirebaseConfigured()) {
-    return verifyFirebaseIdToken(idToken);
+    const claims = await verifyFirebaseIdToken(idToken);
+
+    if (requireTokenPhone && !claims.phone_number) {
+      throw new AppError(
+        'Firebase token must include a verified phone number',
+        401,
+        'UNAUTHORIZED',
+      );
+    }
+
+    const phone = verifyPhoneFromClaims(requestPhone, claims);
+    return { ...claims, phone_number: phone };
   }
 
   if (env.auth.devBypass && idToken.startsWith('dev:')) {
@@ -31,10 +43,11 @@ const resolveFirebaseClaims = async (idToken) => {
     if (!uid) {
       throw new AppError('Invalid dev token format. Use dev:{uid}:{name}', 401, 'UNAUTHORIZED');
     }
+    const phone = normalizePhone(requestPhone);
     return {
       uid,
       name,
-      phone_number: null,
+      phone_number: phone,
     };
   }
 
@@ -47,7 +60,7 @@ const resolveFirebaseClaims = async (idToken) => {
 
 const findOrCreateUserFromClaims = async (claims, fallbackName) => {
   const firebaseUid = claims.uid;
-  const phone = claims.phone_number || null;
+  const phone = claims.phone_number;
   const displayName = fallbackName || claims.name || phone || 'Civic User';
 
   let user = await User.findOne({ where: { firebaseUid } });
@@ -62,15 +75,10 @@ const findOrCreateUserFromClaims = async (claims, fallbackName) => {
     return { user, isNewUser: true };
   }
 
-  const updates = { lastActiveAt: new Date() };
-  if (phone && !user.phone) updates.phone = phone;
+  const updates = { lastActiveAt: new Date(), phone };
   if (fallbackName && user.name === 'Civic User') updates.name = fallbackName;
 
-  if (Object.keys(updates).length > 1) {
-    await user.update(updates);
-  } else {
-    await user.update({ lastActiveAt: new Date() });
-  }
+  await user.update(updates);
 
   return { user, isNewUser: false };
 };
@@ -94,16 +102,8 @@ const issueTokens = async (user) => {
   };
 };
 
-const sendOtp = async ({ phone }) => {
-  // OTP SMS is delivered by Firebase client SDK; backend validates the number format.
-  return {
-    phone,
-    message: 'OTP request accepted. Complete verification via Firebase client SDK.',
-  };
-};
-
-const verifyOtp = async ({ idToken, name }) => {
-  const claims = await resolveFirebaseClaims(idToken);
+const authenticate = async ({ idToken, phone, name }, options = {}) => {
+  const claims = await resolveFirebaseClaims(idToken, phone, options);
   const { user, isNewUser } = await findOrCreateUserFromClaims(claims, name);
 
   if (user.isBanned) {
@@ -156,15 +156,16 @@ const logout = async (refreshToken, accessToken) => {
     );
   }
 
-  // JWT blacklist in Redis is planned for production; refresh revocation is sufficient for v1.
   return { loggedOut: true, accessTokenInvalidated: Boolean(accessToken) };
 };
 
+const verifyOtp = (body) => authenticate(body, { requireTokenPhone: true });
+
 module.exports = {
-  sendOtp,
+  authenticate,
   verifyOtp,
-  verifyGoogle: verifyOtp,
-  verifyApple: verifyOtp,
+  verifyGoogle: authenticate,
+  verifyApple: authenticate,
   refreshSession,
   logout,
 };
