@@ -2,6 +2,8 @@
 
 const { Router } = require('express');
 const { sequelize } = require('../models');
+const response = require('../utils/response');
+const logger = require('../config/logger');
 
 const router = Router();
 
@@ -11,20 +13,23 @@ router.get('/', async (req, res) => {
 
   try {
     await sequelize.authenticate();
-  } catch {
+  } catch (err) {
     dbStatus = 'error';
+    logger.error('Health check: DB unreachable', { error: err.message });
   }
 
-  res.status(dbStatus === 'ok' ? 200 : 503).json({
-    success: dbStatus === 'ok',
-    status: dbStatus === 'ok' ? 'healthy' : 'degraded',
-    timestamp: new Date().toISOString(),
-    uptime: Math.floor(process.uptime()),
-    responseTime: `${Date.now() - start}ms`,
-    services: {
-      database: dbStatus,
+  const healthy = dbStatus === 'ok';
+
+  response.ok(
+    res,
+    {
+      status: healthy ? 'healthy' : 'degraded',
+      uptime: Math.floor(process.uptime()),
+      responseTime: `${Date.now() - start}ms`,
+      services: { database: dbStatus },
     },
-  });
+    healthy ? 200 : 503,
+  );
 });
 
 module.exports = router;

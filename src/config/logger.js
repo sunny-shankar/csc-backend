@@ -7,17 +7,28 @@ const { combine, timestamp, errors, json, colorize, printf } = format;
 
 const isProduction = process.env.NODE_ENV === 'production';
 
+// Lazily required to avoid circular dependency (asyncContext → logger → asyncContext)
+const injectRequestId = format((info) => {
+  const asyncContext = require('../utils/asyncContext');
+  const requestId = asyncContext.getRequestId();
+  if (requestId) info.requestId = requestId;
+  return info;
+});
+
 const devFormat = combine(
+  injectRequestId(),
   colorize(),
   timestamp({ format: 'HH:mm:ss' }),
   errors({ stack: true }),
-  printf(({ level, message, timestamp, stack, ...meta }) => {
+  printf(({ level, message, timestamp, stack, requestId, ...meta }) => {
+    const rid = requestId ? ` [${requestId}]` : '';
     const metaStr = Object.keys(meta).length ? ` ${JSON.stringify(meta)}` : '';
-    return `${timestamp} [${level}]: ${stack || message}${metaStr}`;
+    return `${timestamp}${rid} [${level}]: ${stack || message}${metaStr}`;
   }),
 );
 
 const prodFormat = combine(
+  injectRequestId(),
   timestamp(),
   errors({ stack: true }),
   json(),

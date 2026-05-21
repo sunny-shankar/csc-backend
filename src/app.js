@@ -8,6 +8,7 @@ const requestLogger = require('./middleware/requestLogger');
 const rateLimiter = require('./middleware/rateLimiter');
 const errorHandler = require('./middleware/errorHandler');
 const routes = require('./routes');
+const response = require('./utils/response');
 
 const app = express();
 
@@ -38,7 +39,7 @@ app.use('/api', routes);
 
 // 404
 app.use((req, res) => {
-  res.status(404).json({ success: false, message: 'Route not found' });
+  response.error(res, 'Route not found', 404);
 });
 
 // Error handling (must be last)

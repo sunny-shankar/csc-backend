@@ -3,12 +3,17 @@
 const morgan = require('morgan');
 const { v4: uuidv4 } = require('uuid');
 const logger = require('../config/logger');
+const asyncContext = require('../utils/asyncContext');
 
-// Attach a unique request ID to every request
+// Attach requestId (honour upstream header if present) and seed AsyncLocalStorage
 const attachRequestId = (req, res, next) => {
-  req.id = uuidv4();
-  res.setHeader('X-Request-Id', req.id);
-  next();
+  const requestId = req.headers['x-request-id'] || uuidv4();
+  req.id = requestId;
+  res.setHeader('X-Request-Id', requestId);
+
+  // All async work spawned inside next() — controllers, services, DB calls —
+  // will automatically inherit this store without explicit passing.
+  asyncContext.run({ requestId }, next);
 };
 
 const stream = {
