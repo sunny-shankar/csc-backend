@@ -39,7 +39,6 @@ module.exports = {
     secret: process.env.JWT_SECRET,
     accessExpiresIn: process.env.JWT_ACCESS_EXPIRES || '1h',
     refreshExpiresIn: process.env.JWT_REFRESH_EXPIRES || '30d',
-    refreshCookieName: process.env.JWT_REFRESH_COOKIE_NAME || 'cnc_refresh',
   },
   firebase: {
     projectId: process.env.FIREBASE_PROJECT_ID,

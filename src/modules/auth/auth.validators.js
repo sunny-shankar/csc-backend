@@ -27,7 +27,7 @@ const oauthToken = {
 
 const refresh = {
   body: Joi.object({
-    refreshToken: Joi.string().min(10).optional(),
+    refreshToken: Joi.string().min(10).required(),
   }),
 };
 
