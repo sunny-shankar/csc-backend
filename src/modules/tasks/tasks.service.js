@@ -7,6 +7,7 @@ const {
   TaskVolunteer,
   User,
 } = require('../../models');
+const { withinRadiusLiteral, parseCoordPair } = require('../../utils/geo');
 const AppError = require('../../utils/AppError');
 const s3 = require('../../utils/s3');
 const { awardPoints } = require('../../utils/points');
@@ -102,11 +103,22 @@ const formatTask = async (task, { volunteerCount = 0, userVolunteer = null } = {
     };
   }
 
+  const latitude =
+    plain.latitude != null && plain.latitude !== ''
+      ? parseFloat(plain.latitude)
+      : null;
+  const longitude =
+    plain.longitude != null && plain.longitude !== ''
+      ? parseFloat(plain.longitude)
+      : null;
+
   return {
     id: plain.id,
     title: plain.title,
     description: plain.description,
     ward: plain.ward,
+    latitude: Number.isNaN(latitude) ? null : latitude,
+    longitude: Number.isNaN(longitude) ? null : longitude,
     startDate: plain.startDate,
     endDate: plain.endDate,
     maxVolunteers: plain.maxVolunteers,
@@ -154,6 +166,35 @@ const listTasks = async (user, query) => {
 
   if (query.ward) where.ward = query.ward;
   if (query.difficulty) where.difficulty = query.difficulty;
+
+  const hasRadiusFilter =
+    query.latitude !== undefined
+    && query.latitude !== ''
+    && query.longitude !== undefined
+    && query.longitude !== '';
+
+  if (hasRadiusFilter) {
+    const lat = parseFloat(query.latitude);
+    const lng = parseFloat(query.longitude);
+    const radiusM = parseFloat(query.radius) || 5000;
+    if (
+      Number.isNaN(lat)
+      || Number.isNaN(lng)
+      || lat < -90
+      || lat > 90
+      || lng < -180
+      || lng > 180
+    ) {
+      throw new AppError('Invalid latitude, longitude, or radius', 422, 'VALIDATION_ERROR');
+    }
+    if (Number.isNaN(radiusM) || radiusM < 1 || radiusM > 50000) {
+      throw new AppError('Radius must be between 1 and 50000 meters', 422, 'VALIDATION_ERROR');
+    }
+    where[Op.and] = [
+      ...(where[Op.and] || []),
+      withinRadiusLiteral(sequelize, { lat, lng, radiusM }),
+    ];
+  }
 
   const { rows, count } = await Task.findAndCountAll({
     where,
@@ -217,12 +258,19 @@ const createTask = async (adminUserId, body) => {
     title,
     description,
     ward,
+    latitude,
+    longitude,
     startDate,
     endDate,
     maxVolunteers,
     rewardPoints,
     difficulty,
   } = body;
+
+  const coords = parseCoordPair(latitude, longitude);
+  if (coords.error) {
+    throw new AppError(coords.error, 422, 'VALIDATION_ERROR');
+  }
 
   if (!TASK_DIFFICULTIES.includes(difficulty)) {
     throw new AppError('Invalid difficulty', 422, 'VALIDATION_ERROR');
@@ -240,6 +288,8 @@ const createTask = async (adminUserId, body) => {
     title,
     description: description || null,
     ward,
+    latitude: coords.lat,
+    longitude: coords.lng,
     startDate,
     endDate,
     maxVolunteers: maxVolunteers ?? 20,
@@ -259,6 +309,8 @@ const updateTask = async (taskId, body) => {
     'title',
     'description',
     'ward',
+    'latitude',
+    'longitude',
     'startDate',
     'endDate',
     'maxVolunteers',
@@ -271,6 +323,18 @@ const updateTask = async (taskId, body) => {
     if (body[key] !== undefined) {
       updates[key] = body[key] === '' ? null : body[key];
     }
+  }
+
+  if (body.latitude !== undefined || body.longitude !== undefined) {
+    const coords = parseCoordPair(
+      body.latitude !== undefined ? body.latitude : null,
+      body.longitude !== undefined ? body.longitude : null,
+    );
+    if (coords.error) {
+      throw new AppError(coords.error, 422, 'VALIDATION_ERROR');
+    }
+    updates.latitude = coords.lat;
+    updates.longitude = coords.lng;
   }
 
   if (updates.difficulty && !TASK_DIFFICULTIES.includes(updates.difficulty)) {
