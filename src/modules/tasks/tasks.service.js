@@ -211,12 +211,15 @@ const listTasks = async (user, query) => {
           [TaskVolunteer.sequelize.fn('COUNT', TaskVolunteer.sequelize.col('id')), 'count'],
         ],
         where: { taskId: { [Op.in]: taskIds } },
-        group: ['task_id'],
+        group: ['taskId'],
         raw: true,
       })
     : [];
   const countMap = Object.fromEntries(
-    volunteerCounts.map((r) => [r.task_id, parseInt(r.count, 10)]),
+    volunteerCounts.map((r) => {
+      const id = r.taskId ?? r.task_id;
+      return [id, parseInt(r.count, 10)];
+    }),
   );
 
   const myVolunteers = taskIds.length
@@ -229,7 +232,7 @@ const listTasks = async (user, query) => {
   const tasks = await Promise.all(
     rows.map((t) =>
       formatTask(t, {
-        volunteerCount: countMap[t.id] || countMap[t.task_id] || 0,
+        volunteerCount: countMap[t.id] ?? 0,
         userVolunteer: myMap[t.id] || null,
       }),
     ),
