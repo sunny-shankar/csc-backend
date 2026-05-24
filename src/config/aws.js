@@ -20,6 +20,9 @@ const getS3Client = () => {
         accessKeyId: env.s3.accessKeyId,
         secretAccessKey: env.s3.secretAccessKey,
       },
+      // Presigned browser PUTs cannot send SDK checksum headers.
+      requestChecksumCalculation: 'WHEN_REQUIRED',
+      responseChecksumValidation: 'WHEN_REQUIRED',
     };
 
     if (env.s3.endpoint) {

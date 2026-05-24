@@ -101,8 +101,12 @@ const updateProfile = async (userId, payload) => {
     throw new AppError('No valid fields to update', 422, 'VALIDATION_ERROR');
   }
 
-  if (updates.profilePhoto !== undefined) {
-    await validateProfilePhotoKey(updates.profilePhoto, userId);
+  if (updates.profilePhoto) {
+    if (s3.isS3Configured()) {
+      await s3.confirmUpload(userId, { key: updates.profilePhoto, purpose: 'avatar' });
+    } else {
+      await validateProfilePhotoKey(updates.profilePhoto, userId);
+    }
   }
 
   updates.lastActiveAt = new Date();

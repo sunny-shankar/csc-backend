@@ -2,9 +2,22 @@
 
 const Joi = require('joi');
 
+const NAME_PATTERN = /^[\p{L}\p{M}][\p{L}\p{M}\s.'-]*[\p{L}\p{M}]$|^[\p{L}\p{M}]{2,}$/u;
+
+const nameSchema = Joi.string()
+  .trim()
+  .min(2)
+  .max(255)
+  .pattern(NAME_PATTERN)
+  .messages({
+    'string.min': 'Name must be at least 2 characters',
+    'string.pattern.base':
+      'Name can only contain letters, spaces, dots, hyphens, and apostrophes',
+  });
+
 const updateProfile = {
   body: Joi.object({
-    name: Joi.string().trim().min(1).max(255),
+    name: nameSchema,
     ward: Joi.string().trim().max(100).allow(null, ''),
     sectorNo: Joi.string().trim().max(20).allow(null, ''),
     profilePhoto: Joi.string().trim().min(10).max(512).allow(null, ''),
