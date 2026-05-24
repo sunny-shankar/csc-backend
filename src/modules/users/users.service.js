@@ -5,6 +5,7 @@ const { User, FcmToken, Report } = require('../../models');
 const AppError = require('../../utils/AppError');
 const { awardPoints, hasEarnedReference } = require('../../utils/points');
 const { POINT_VALUES, REFERENCE_TYPES } = require('../../constants/points');
+const s3 = require('../../utils/s3');
 
 const parsePagination = (query = {}) => {
   const page = Math.max(1, parseInt(query.page, 10) || 1);
@@ -48,10 +49,39 @@ const buildListWhere = (query) => {
   return where;
 };
 
+const withPhotoUrl = (profile) => ({
+  ...profile,
+  profilePhotoUrl: s3.publicUrlForKey(profile.profilePhoto),
+});
+
+const validateProfilePhotoKey = async (photoKey, userId) => {
+  if (!photoKey) return;
+  if (!s3.isValidAvatarKey(photoKey, userId)) {
+    throw new AppError('Invalid profile photo key', 422, 'VALIDATION_ERROR');
+  }
+  if (s3.isS3Configured()) {
+    const exists = await s3.objectExists(photoKey);
+    if (!exists) {
+      throw new AppError(
+        'Profile photo not found in storage. Upload and confirm before submitting.',
+        422,
+        'VALIDATION_ERROR',
+      );
+    }
+  }
+};
+
+const presignProfilePhoto = (userId, body) =>
+  s3.createPresignedUpload(userId, {
+    purpose: 'avatar',
+    contentType: body.contentType || 'image/jpeg',
+    fileName: body.fileName,
+  });
+
 const getMe = async (userId) => {
   const user = await User.findByPk(userId);
   if (!user) throw new AppError('User not found', 404, 'NOT_FOUND');
-  return user.toProfileJSON({ includePrivate: true });
+  return withPhotoUrl(user.toProfileJSON({ includePrivate: true }));
 };
 
 const updateProfile = async (userId, payload) => {
@@ -69,6 +99,10 @@ const updateProfile = async (userId, payload) => {
 
   if (Object.keys(updates).length === 0) {
     throw new AppError('No valid fields to update', 422, 'VALIDATION_ERROR');
+  }
+
+  if (updates.profilePhoto !== undefined) {
+    await validateProfilePhotoKey(updates.profilePhoto, userId);
   }
 
   updates.lastActiveAt = new Date();
@@ -93,7 +127,7 @@ const updateProfile = async (userId, payload) => {
     }
   }
 
-  return user.toProfileJSON({ includePrivate: true });
+  return withPhotoUrl(user.toProfileJSON({ includePrivate: true }));
 };
 
 const upsertFcmToken = async (userId, { token, platform }) => {
@@ -143,7 +177,7 @@ const getPublicProfile = async (userId) => {
     throw new AppError('User not found', 404, 'NOT_FOUND');
   }
 
-  return {
+  return withPhotoUrl({
     id: user.id,
     name: user.name,
     ward: user.ward,
@@ -151,7 +185,7 @@ const getPublicProfile = async (userId) => {
     badgeIds: user.badgeIds || [],
     streakCount: user.streakCount,
     profilePhoto: user.profilePhoto,
-  };
+  });
 };
 
 const listUsers = async (query) => {
@@ -183,7 +217,7 @@ const listUsers = async (query) => {
   );
 
   return {
-    users: rows.map((u) => u.toAdminJSON({ reportCount: countByUser[u.id] || 0 })),
+    users: rows.map((u) => withPhotoUrl(u.toAdminJSON({ reportCount: countByUser[u.id] || 0 }))),
     meta: {
       page,
       limit,
@@ -197,7 +231,7 @@ const getUserByIdAdmin = async (userId) => {
   const user = await User.findByPk(userId);
   if (!user) throw new AppError('User not found', 404, 'NOT_FOUND');
   const reportCount = await Report.count({ where: { submittedBy: userId } });
-  return user.toAdminJSON({ reportCount });
+  return withPhotoUrl(user.toAdminJSON({ reportCount }));
 };
 
 const banUser = async (userId, reason) => {
@@ -239,6 +273,7 @@ const unbanUser = async (userId) => {
 module.exports = {
   getMe,
   updateProfile,
+  presignProfilePhoto,
   upsertFcmToken,
   removeFcmToken,
   getPublicProfile,

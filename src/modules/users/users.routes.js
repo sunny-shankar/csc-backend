@@ -10,6 +10,12 @@ const router = Router();
 const adminOnly = [jwtVerify, roleGuard('admin')];
 
 router.get('/me', jwtVerify, controller.getMe);
+router.post(
+  '/me/presign',
+  jwtVerify,
+  validateJoi(validators.presignProfilePhoto),
+  controller.presignProfilePhoto,
+);
 router.patch('/me', jwtVerify, validateJoi(validators.updateProfile), controller.updateMe);
 router.post('/me/fcm-token', jwtVerify, validateJoi(validators.fcmToken), controller.registerFcmToken);
 router.delete('/me/fcm-token', jwtVerify, validateJoi(validators.removeFcmToken), controller.removeFcmToken);

@@ -7,8 +7,17 @@ const updateProfile = {
     name: Joi.string().trim().min(1).max(255),
     ward: Joi.string().trim().max(100).allow(null, ''),
     sectorNo: Joi.string().trim().max(20).allow(null, ''),
-    profilePhoto: Joi.string().trim().max(2048).allow(null, ''),
+    profilePhoto: Joi.string().trim().min(10).max(512).allow(null, ''),
   }).min(1),
+};
+
+const presignProfilePhoto = {
+  body: Joi.object({
+    contentType: Joi.string()
+      .valid('image/jpeg', 'image/png', 'image/webp')
+      .default('image/jpeg'),
+    fileName: Joi.string().trim().max(255).optional(),
+  }),
 };
 
 const fcmToken = {
@@ -62,6 +71,7 @@ const banUserBody = {
 
 module.exports = {
   updateProfile,
+  presignProfilePhoto,
   fcmToken,
   removeFcmToken,
   publicProfileParams,

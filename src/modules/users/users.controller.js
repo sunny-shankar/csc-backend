@@ -21,6 +21,15 @@ const updateMe = async (req, res, next) => {
   }
 };
 
+const presignProfilePhoto = async (req, res, next) => {
+  try {
+    const data = await usersService.presignProfilePhoto(req.user.id, req.body);
+    return response.ok(res, data);
+  } catch (err) {
+    return next(err);
+  }
+};
+
 const registerFcmToken = async (req, res, next) => {
   try {
     const data = await usersService.upsertFcmToken(req.user.id, req.body);
@@ -87,6 +96,7 @@ const unbanUser = async (req, res, next) => {
 module.exports = {
   getMe,
   updateMe,
+  presignProfilePhoto,
   registerFcmToken,
   removeFcmToken,
   getPublicProfile,

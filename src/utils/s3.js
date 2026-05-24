@@ -261,6 +261,8 @@ const isValidReportPhotoKey = (key, userId) =>
   key.startsWith(`reports/pending/${userId}/`)
   || /^reports\/[0-9a-f-]{36}\//i.test(key);
 
+const isValidAvatarKey = (key, userId) => key.startsWith(`avatars/${userId}/`);
+
 module.exports = {
   ALLOWED_CONTENT_TYPES,
   createPresignedUpload,
@@ -268,6 +270,7 @@ module.exports = {
   createPresignedDownload,
   objectExists,
   isValidReportPhotoKey,
+  isValidAvatarKey,
   publicUrlForKey,
   isS3Configured,
 };
