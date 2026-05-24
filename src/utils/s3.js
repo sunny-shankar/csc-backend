@@ -93,15 +93,31 @@ const assertKeyOwnedByUser = (key, userId, purpose, { reportId, taskId }) => {
   }
 };
 
+/** CDN URL only — never returns a raw private S3 object URL. */
 const publicUrlForKey = (key) => {
-  if (env.s3.publicBaseUrl) {
-    const base = env.s3.publicBaseUrl.replace(/\/$/, '');
-    return `${base}/${key}`;
-  }
-  if (env.s3.bucket && env.s3.region) {
-    return `https://${env.s3.bucket}.s3.${env.s3.region}.amazonaws.com/${key}`;
-  }
-  return null;
+  if (!key || !env.s3.publicBaseUrl) return null;
+  const base = env.s3.publicBaseUrl.replace(/\/$/, '');
+  return `${base}/${key}`;
+};
+
+/** Browser-safe URL: CDN when configured, otherwise presigned GET (private bucket). */
+const viewUrlForKey = async (key) => {
+  if (!key) return null;
+
+  const cdnUrl = publicUrlForKey(key);
+  if (cdnUrl) return cdnUrl;
+
+  if (!isS3Configured()) return null;
+
+  const client = requireS3();
+  const command = new GetObjectCommand({
+    Bucket: env.s3.bucket,
+    Key: key,
+  });
+
+  return getSignedUrl(client, command, {
+    expiresIn: env.s3.presignDownloadExpires,
+  });
 };
 
 const createPresignedUpload = async (userId, payload) => {
@@ -120,13 +136,16 @@ const createPresignedUpload = async (userId, payload) => {
     expiresIn: env.s3.presignUploadExpires,
   });
 
+  const viewUrl = await viewUrlForKey(key);
+
   return {
     uploadUrl,
     key,
     contentType,
     expiresIn: env.s3.presignUploadExpires,
     maxBytes: env.s3.maxImageBytes,
-    publicUrl: publicUrlForKey(key),
+    viewUrl,
+    publicUrl: viewUrl,
   };
 };
 
@@ -211,44 +230,45 @@ const confirmUpload = async (userId, { key, purpose, reportId, taskId }) => {
   const stripped = await stripExifFromBuffer(original, contentType);
   await putObjectBuffer(key, stripped, contentType);
 
+  const viewUrl = await viewUrlForKey(key);
+
   return {
     key,
     contentType,
     size: stripped.length,
-    publicUrl: publicUrlForKey(key),
+    viewUrl,
+    publicUrl: viewUrl,
   };
 };
 
-const canUserAccessKey = (key, userId) => {
+const canUserAccessKey = (key, userId, { isAdmin = false } = {}) => {
+  if (!key || !userId) return false;
   if (key.startsWith(`avatars/${userId}/`)) return true;
   if (key.startsWith(`reports/pending/${userId}/`)) return true;
+  if (isAdmin && key.startsWith('reports/')) return true;
+  if (isAdmin && key.startsWith('avatars/')) return true;
+  if (isAdmin && key.startsWith('tasks/')) return true;
   const parts = key.split('/');
-  return parts[0] === 'tasks' && parts[2] === userId;
+  if (parts[0] === 'tasks' && parts[2] === userId) return true;
+  if (/^reports\/[0-9a-f-]{36}\//i.test(key)) return true;
+  return false;
 };
 
-const createPresignedDownload = async (userId, key) => {
-  const client = requireS3();
-
-  if (!canUserAccessKey(key, userId)) {
+const createPresignedDownload = async (userId, key, { isAdmin = false } = {}) => {
+  if (!canUserAccessKey(key, userId, { isAdmin })) {
     throw new AppError('Invalid or unauthorized object key', 403, 'FORBIDDEN');
   }
 
   await headObject(key);
 
-  const command = new GetObjectCommand({
-    Bucket: env.s3.bucket,
-    Key: key,
-  });
-
-  const downloadUrl = await getSignedUrl(client, command, {
-    expiresIn: env.s3.presignDownloadExpires,
-  });
+  const downloadUrl = await viewUrlForKey(key);
 
   return {
     downloadUrl,
     key,
     expiresIn: env.s3.presignDownloadExpires,
-    publicUrl: publicUrlForKey(key),
+    viewUrl: downloadUrl,
+    publicUrl: downloadUrl,
   };
 };
 
@@ -272,5 +292,6 @@ module.exports = {
   isValidReportPhotoKey,
   isValidAvatarKey,
   publicUrlForKey,
+  viewUrlForKey,
   isS3Configured,
 };

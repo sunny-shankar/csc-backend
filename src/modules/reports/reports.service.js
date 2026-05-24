@@ -26,14 +26,14 @@ const parsePagination = (query = {}) => {
   return { page, limit, offset: (page - 1) * limit };
 };
 
-const attachPhotoUrl = (report) => {
+const attachPhotoUrl = async (report) => {
   const plain = report.toJSON ? report.toJSON() : { ...report };
-  plain.photoUrl = s3.publicUrlForKey(plain.photoKey);
+  plain.photoUrl = await s3.viewUrlForKey(plain.photoKey);
   return plain;
 };
 
-const formatReport = (report, { includeHistory = false, includeSubmitter = false } = {}) => {
-  const plain = attachPhotoUrl(report);
+const formatReport = async (report, { includeHistory = false, includeSubmitter = false } = {}) => {
+  const plain = await attachPhotoUrl(report);
   if (includeSubmitter && report.submitter) {
     plain.submitter = {
       id: report.submitter.id,
@@ -171,7 +171,7 @@ const createReport = async (userId, body) => {
       if (duplicate) {
         return {
           isDuplicate: true,
-          existingReport: formatReport(duplicate),
+          existingReport: await formatReport(duplicate),
         };
       }
     } else {
@@ -226,7 +226,7 @@ const createReport = async (userId, body) => {
     await report.reload({ transaction });
     return {
       isDuplicate: false,
-      report: formatReport(report),
+      report: await formatReport(report),
       pointsAwarded,
     };
   });
@@ -300,8 +300,12 @@ const listReports = async (user, query, { admin = false } = {}) => {
 
   const { rows, count } = await Report.findAndCountAll(findOptions);
 
+  const reports = await Promise.all(
+    rows.map((r) => formatReport(r, { includeSubmitter: admin })),
+  );
+
   return {
-    reports: rows.map((r) => formatReport(r, { includeSubmitter: admin })),
+    reports,
     meta: {
       page,
       limit,

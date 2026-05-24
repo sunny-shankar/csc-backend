@@ -66,6 +66,8 @@ module.exports = {
     presignUploadExpires: parseInt(process.env.S3_PRESIGN_UPLOAD_EXPIRES, 10) || 900,
     presignDownloadExpires: parseInt(process.env.S3_PRESIGN_DOWNLOAD_EXPIRES, 10) || 3600,
     maxImageBytes: parseInt(process.env.S3_MAX_IMAGE_BYTES, 10) || 4 * 1024 * 1024,
-    publicBaseUrl: process.env.AWS_ENDPOINT || undefined,
+    /** CloudFront or other public CDN base (no trailing slash). Private buckets need this OR presigned URLs. */
+    publicBaseUrl:
+      process.env.S3_PUBLIC_BASE_URL || process.env.CLOUDFRONT_DOMAIN || undefined,
   },
 };

@@ -52,10 +52,14 @@ const isBeforePhotoAllowed = (task) => {
   return !end || new Date() <= end;
 };
 
-const formatVolunteer = (volunteer, { includeUser = false } = {}) => {
+const formatVolunteer = async (volunteer, { includeUser = false } = {}) => {
   const plain = volunteer.toJSON ? volunteer.toJSON() : { ...volunteer };
-  plain.beforePhotoUrl = s3.publicUrlForKey(plain.beforePhotoKey);
-  plain.afterPhotoUrl = s3.publicUrlForKey(plain.afterPhotoKey);
+  const [beforePhotoUrl, afterPhotoUrl] = await Promise.all([
+    s3.viewUrlForKey(plain.beforePhotoKey),
+    s3.viewUrlForKey(plain.afterPhotoKey),
+  ]);
+  plain.beforePhotoUrl = beforePhotoUrl;
+  plain.afterPhotoUrl = afterPhotoUrl;
 
   if (includeUser && volunteer.user) {
     plain.user = {
@@ -69,8 +73,27 @@ const formatVolunteer = (volunteer, { includeUser = false } = {}) => {
   return plain;
 };
 
-const formatTask = (task, { volunteerCount = 0, userVolunteer = null } = {}) => {
+const formatTask = async (task, { volunteerCount = 0, userVolunteer = null } = {}) => {
   const plain = task.toJSON ? task.toJSON() : { ...task };
+
+  let myNomination = null;
+  if (userVolunteer) {
+    const [beforePhotoUrl, afterPhotoUrl] = await Promise.all([
+      s3.viewUrlForKey(userVolunteer.beforePhotoKey),
+      s3.viewUrlForKey(userVolunteer.afterPhotoKey),
+    ]);
+    myNomination = {
+      id: userVolunteer.id,
+      proofStatus: userVolunteer.proofStatus,
+      beforePhotoKey: userVolunteer.beforePhotoKey,
+      afterPhotoKey: userVolunteer.afterPhotoKey,
+      beforePhotoUrl,
+      afterPhotoUrl,
+      nominatedAt: userVolunteer.nominatedAt,
+      rejectionReason: userVolunteer.rejectionReason,
+    };
+  }
+
   return {
     id: plain.id,
     title: plain.title,
@@ -87,18 +110,7 @@ const formatTask = (task, { volunteerCount = 0, userVolunteer = null } = {}) => 
     slotsRemaining: Math.max(0, plain.maxVolunteers - volunteerCount),
     createdAt: plain.createdAt,
     updatedAt: plain.updatedAt,
-    myNomination: userVolunteer
-      ? {
-          id: userVolunteer.id,
-          proofStatus: userVolunteer.proofStatus,
-          beforePhotoKey: userVolunteer.beforePhotoKey,
-          afterPhotoKey: userVolunteer.afterPhotoKey,
-          beforePhotoUrl: s3.publicUrlForKey(userVolunteer.beforePhotoKey),
-          afterPhotoUrl: s3.publicUrlForKey(userVolunteer.afterPhotoKey),
-          nominatedAt: userVolunteer.nominatedAt,
-          rejectionReason: userVolunteer.rejectionReason,
-        }
-      : null,
+    myNomination,
   };
 };
 
@@ -165,13 +177,17 @@ const listTasks = async (user, query) => {
     : [];
   const myMap = Object.fromEntries(myVolunteers.map((v) => [v.taskId, v]));
 
-  return {
-    tasks: rows.map((t) =>
+  const tasks = await Promise.all(
+    rows.map((t) =>
       formatTask(t, {
-        volunteerCount: countMap[t.id] || 0,
+        volunteerCount: countMap[t.id] || countMap[t.task_id] || 0,
         userVolunteer: myMap[t.id] || null,
       }),
     ),
+  );
+
+  return {
+    tasks,
     meta: {
       page,
       limit,
@@ -353,7 +369,7 @@ const listVolunteers = async (taskId) => {
     order: [['nominated_at', 'ASC']],
   });
 
-  return volunteers.map((v) => formatVolunteer(v, { includeUser: true }));
+  return Promise.all(volunteers.map((v) => formatVolunteer(v, { includeUser: true })));
 };
 
 const approveProof = async (taskId, volunteerUserId, adminUserId) => {
@@ -404,7 +420,7 @@ const approveProof = async (taskId, volunteerUserId, adminUserId) => {
     const newBadges = await checkTaskBadges(volunteer.userId, { transaction });
 
     return {
-      volunteer: formatVolunteer(volunteer),
+      volunteer: await formatVolunteer(volunteer),
       pointsAwarded: task.rewardPoints,
       balanceAfter: pointsResult?.balanceAfter,
       newBadges,

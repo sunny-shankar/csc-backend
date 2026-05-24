@@ -20,6 +20,7 @@ const confirmUpload = async (userId, body) => {
   return data;
 };
 
-const getDownloadUrl = (userId, key) => s3.createPresignedDownload(userId, key);
+const getDownloadUrl = (userId, key, { isAdmin = false } = {}) =>
+  s3.createPresignedDownload(userId, key, { isAdmin });
 
 module.exports = { presignUpload, confirmUpload, getDownloadUrl };

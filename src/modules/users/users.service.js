@@ -49,9 +49,9 @@ const buildListWhere = (query) => {
   return where;
 };
 
-const withPhotoUrl = (profile) => ({
+const withPhotoUrl = async (profile) => ({
   ...profile,
-  profilePhotoUrl: s3.publicUrlForKey(profile.profilePhoto),
+  profilePhotoUrl: await s3.viewUrlForKey(profile.profilePhoto),
 });
 
 const validateProfilePhotoKey = async (photoKey, userId) => {
@@ -216,8 +216,12 @@ const listUsers = async (query) => {
     countRows.map((r) => [r.submitted_by, parseInt(r.reportCount, 10)]),
   );
 
+  const users = await Promise.all(
+    rows.map((u) => withPhotoUrl(u.toAdminJSON({ reportCount: countByUser[u.id] || 0 }))),
+  );
+
   return {
-    users: rows.map((u) => withPhotoUrl(u.toAdminJSON({ reportCount: countByUser[u.id] || 0 }))),
+    users,
     meta: {
       page,
       limit,

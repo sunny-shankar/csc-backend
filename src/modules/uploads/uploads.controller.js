@@ -23,7 +23,9 @@ const confirm = async (req, res, next) => {
 
 const downloadUrl = async (req, res, next) => {
   try {
-    const data = await uploadsService.getDownloadUrl(req.user.id, req.query.key);
+    const data = await uploadsService.getDownloadUrl(req.user.id, req.query.key, {
+      isAdmin: req.user.role === 'admin',
+    });
     return response.ok(res, data);
   } catch (err) {
     return next(err);
