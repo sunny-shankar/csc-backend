@@ -1,5 +1,7 @@
 'use strict';
 
+const { asIso, readTimestamps } = require('../utils/timestamps');
+
 module.exports = (sequelize, DataTypes) => {
   const User = sequelize.define(
     'User',
@@ -90,6 +92,7 @@ module.exports = (sequelize, DataTypes) => {
   );
 
   User.prototype.toAdminJSON = function toAdminJSON({ reportCount = 0 } = {}) {
+    const { createdAt, updatedAt } = readTimestamps(this);
     return {
       id: this.id,
       name: this.name,
@@ -105,13 +108,14 @@ module.exports = (sequelize, DataTypes) => {
       isBanned: this.isBanned,
       banReason: this.banReason,
       role: this.role,
-      lastActiveAt: this.lastActiveAt,
-      createdAt: this.createdAt,
-      updatedAt: this.updatedAt,
+      lastActiveAt: asIso(this.lastActiveAt),
+      createdAt,
+      updatedAt,
     };
   };
 
   User.prototype.toProfileJSON = function toProfileJSON({ includePrivate = false } = {}) {
+    const { createdAt, updatedAt } = readTimestamps(this);
     const base = {
       id: this.id,
       name: this.name,
@@ -122,7 +126,7 @@ module.exports = (sequelize, DataTypes) => {
       streakCount: this.streakCount,
       profilePhoto: this.profilePhoto,
       profileComplete: User.isProfileComplete(this),
-      createdAt: this.createdAt,
+      createdAt,
     };
 
     if (includePrivate) {
@@ -130,10 +134,10 @@ module.exports = (sequelize, DataTypes) => {
         ...base,
         phone: this.phone,
         firebaseUid: this.firebaseUid,
-        lastActiveAt: this.lastActiveAt,
+        lastActiveAt: asIso(this.lastActiveAt),
         isBanned: this.isBanned,
         role: this.role,
-        updatedAt: this.updatedAt,
+        updatedAt,
       };
     }
 

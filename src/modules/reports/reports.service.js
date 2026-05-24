@@ -17,6 +17,7 @@ const {
   isValidCategory,
   REPORT_STATUSES,
 } = require('../../constants/reportCategories');
+const { readTimestamps } = require('../../utils/timestamps');
 
 const DUPLICATE_STATUSES = ['PENDING', 'IN_PROGRESS'];
 
@@ -34,6 +35,9 @@ const attachPhotoUrl = async (report) => {
 
 const formatReport = async (report, { includeHistory = false, includeSubmitter = false } = {}) => {
   const plain = await attachPhotoUrl(report);
+  const { createdAt, updatedAt } = readTimestamps(report);
+  plain.createdAt = createdAt;
+  plain.updatedAt = updatedAt;
   if (includeSubmitter && report.submitter) {
     plain.submitter = {
       id: report.submitter.id,
@@ -43,15 +47,18 @@ const formatReport = async (report, { includeHistory = false, includeSubmitter =
     };
   }
   if (includeHistory && report.statusHistory) {
-    plain.statusHistory = report.statusHistory.map((h) => ({
-      id: h.id,
-      oldStatus: h.oldStatus,
-      newStatus: h.newStatus,
-      note: h.note,
-      changedBy: h.changedBy,
-      changedByName: h.changedByUser?.name,
-      createdAt: h.createdAt,
-    }));
+    plain.statusHistory = report.statusHistory.map((h) => {
+      const { createdAt: historyAt } = readTimestamps(h);
+      return {
+        id: h.id,
+        oldStatus: h.oldStatus,
+        newStatus: h.newStatus,
+        note: h.note,
+        changedBy: h.changedBy,
+        changedByName: h.changedByUser?.name,
+        createdAt: historyAt,
+      };
+    });
   }
   return plain;
 };

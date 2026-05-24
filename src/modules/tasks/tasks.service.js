@@ -19,6 +19,7 @@ const {
   AFTER_PHOTO_WINDOW_HOURS,
 } = require('../../constants/tasks');
 const { DEFAULT_TASK_REWARD_BY_DIFFICULTY } = require('../../constants/points');
+const { readTimestamps, readDate } = require('../../utils/timestamps');
 
 const parsePagination = (query = {}) => {
   const page = Math.max(1, parseInt(query.page, 10) || 1);
@@ -59,6 +60,7 @@ const isBeforePhotoAllowed = (task) => {
 
 const formatVolunteer = async (volunteer, { includeUser = false } = {}) => {
   const plain = volunteer.toJSON ? volunteer.toJSON() : { ...volunteer };
+  plain.nominatedAt = readDate(volunteer, 'nominatedAt', 'nominated_at');
   const [beforePhotoUrl, afterPhotoUrl] = await Promise.all([
     s3.viewUrlForKey(plain.beforePhotoKey),
     s3.viewUrlForKey(plain.afterPhotoKey),
@@ -80,6 +82,7 @@ const formatVolunteer = async (volunteer, { includeUser = false } = {}) => {
 
 const formatTask = async (task, { volunteerCount = 0, userVolunteer = null } = {}) => {
   const plain = task.toJSON ? task.toJSON() : { ...task };
+  const { createdAt, updatedAt } = readTimestamps(task);
 
   let myNomination = null;
   if (userVolunteer) {
@@ -94,7 +97,7 @@ const formatTask = async (task, { volunteerCount = 0, userVolunteer = null } = {
       afterPhotoKey: userVolunteer.afterPhotoKey,
       beforePhotoUrl,
       afterPhotoUrl,
-      nominatedAt: userVolunteer.nominatedAt,
+      nominatedAt: readDate(userVolunteer, 'nominatedAt', 'nominated_at'),
       rejectionReason: userVolunteer.rejectionReason,
     };
   }
@@ -113,8 +116,8 @@ const formatTask = async (task, { volunteerCount = 0, userVolunteer = null } = {
     createdBy: plain.createdBy,
     volunteerCount,
     slotsRemaining: Math.max(0, plain.maxVolunteers - volunteerCount),
-    createdAt: plain.createdAt,
-    updatedAt: plain.updatedAt,
+    createdAt,
+    updatedAt,
     myNomination,
   };
 };

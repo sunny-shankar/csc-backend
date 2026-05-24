@@ -1,5 +1,7 @@
 'use strict';
 
+const { readTimestamps } = require('../utils/timestamps');
+
 module.exports = (sequelize, DataTypes) => {
   const Report = sequelize.define(
     'Report',
@@ -85,6 +87,7 @@ module.exports = (sequelize, DataTypes) => {
 
   Report.prototype.toJSON = function toJSON() {
     const row = this.get({ plain: true });
+    const { createdAt, updatedAt } = readTimestamps(row);
     return {
       id: row.id,
       reportCode: row.reportCode,
@@ -101,8 +104,8 @@ module.exports = (sequelize, DataTypes) => {
       assignedTo: row.assignedTo,
       resolutionNote: row.resolutionNote,
       pointsAwarded: row.pointsAwarded,
-      createdAt: row.createdAt,
-      updatedAt: row.updatedAt,
+      createdAt,
+      updatedAt,
       submitter: row.submitter || undefined,
       statusHistory: row.statusHistory || undefined,
     };

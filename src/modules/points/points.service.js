@@ -4,6 +4,7 @@ const { User, PointTransaction } = require('../../models');
 const { BADGES } = require('../../constants/badges');
 const { formatBadgeList } = require('../../utils/leaderboard');
 const AppError = require('../../utils/AppError');
+const { readTimestamps } = require('../../utils/timestamps');
 
 const parsePagination = (query = {}) => {
   const page = Math.max(1, parseInt(query.page, 10) || 1);
@@ -37,16 +38,19 @@ const listMine = async (userId, query) => {
   });
 
   return {
-    transactions: rows.map((t) => ({
-      id: t.id,
-      type: t.type,
-      amount: t.amount,
-      referenceType: t.referenceType,
-      referenceId: t.referenceId,
-      description: t.description,
-      balanceAfter: t.balanceAfter,
-      createdAt: t.createdAt,
-    })),
+    transactions: rows.map((t) => {
+      const { createdAt } = readTimestamps(t);
+      return {
+        id: t.id,
+        type: t.type,
+        amount: t.amount,
+        referenceType: t.referenceType,
+        referenceId: t.referenceId,
+        description: t.description,
+        balanceAfter: t.balanceAfter,
+        createdAt,
+      };
+    }),
     meta: {
       page,
       limit,
