@@ -1,10 +1,19 @@
 'use strict';
 
 const s3 = require('../../utils/s3');
+const { attachProofPhoto } = require('../tasks/taskProofPhotos');
 
 const presignUpload = (userId, body) => s3.createPresignedUpload(userId, body);
 
-const confirmUpload = (userId, body) => s3.confirmUpload(userId, body);
+const confirmUpload = async (userId, body) => {
+  const data = await s3.confirmUpload(userId, body);
+
+  if (body.purpose === 'task' && body.taskId && body.photoType) {
+    await attachProofPhoto(userId, body.taskId, body.photoType, data.key);
+  }
+
+  return data;
+};
 
 const getDownloadUrl = (userId, key) => s3.createPresignedDownload(userId, key);
 

@@ -3,6 +3,8 @@
 const { Op } = require('sequelize');
 const { User, FcmToken, Report } = require('../../models');
 const AppError = require('../../utils/AppError');
+const { awardPoints, hasEarnedReference } = require('../../utils/points');
+const { POINT_VALUES, REFERENCE_TYPES } = require('../../constants/points');
 
 const parsePagination = (query = {}) => {
   const page = Math.max(1, parseInt(query.page, 10) || 1);
@@ -70,10 +72,27 @@ const updateProfile = async (userId, payload) => {
   }
 
   updates.lastActiveAt = new Date();
+  const wasComplete = User.isProfileComplete(user);
   await user.update(updates);
   await user.reload();
 
-  // Profile completion bonus (+25 pts) is awarded via points module in a later sprint.
+  const isComplete = User.isProfileComplete(user);
+  if (!wasComplete && isComplete) {
+    const alreadyAwarded = await hasEarnedReference(
+      userId,
+      REFERENCE_TYPES.PROFILE,
+      userId,
+    );
+    if (!alreadyAwarded) {
+      await awardPoints(userId, POINT_VALUES.PROFILE_COMPLETE, {
+        referenceType: REFERENCE_TYPES.PROFILE,
+        referenceId: userId,
+        description: 'Profile completion bonus',
+      });
+      await user.reload();
+    }
+  }
+
   return user.toProfileJSON({ includePrivate: true });
 };
 

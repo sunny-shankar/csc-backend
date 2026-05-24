@@ -10,6 +10,8 @@ const {
 const AppError = require('../../utils/AppError');
 const { generateReportCode } = require('../../utils/reportCode');
 const { awardPoints } = require('../../utils/points');
+const { checkReportBadges } = require('../../utils/badges');
+const { POINT_VALUES, REFERENCE_TYPES } = require('../../constants/points');
 const s3 = require('../../utils/s3');
 const {
   isValidCategory,
@@ -17,12 +19,6 @@ const {
 } = require('../../constants/reportCategories');
 
 const DUPLICATE_STATUSES = ['PENDING', 'IN_PROGRESS'];
-const POINTS = {
-  SUBMIT: 10,
-  CORROBORATE: 5,
-  IN_PROGRESS: 20,
-  RESOLVED: 30,
-};
 
 const parsePagination = (query = {}) => {
   const page = Math.max(1, parseInt(query.page, 10) || 1);
@@ -186,11 +182,7 @@ const createReport = async (userId, body) => {
     }
 
     const reportCode = await generateReportCode(transaction);
-    let pointsAwarded = POINTS.SUBMIT;
-
-    if (corroborateDuplicateId) {
-      pointsAwarded += POINTS.CORROBORATE;
-    }
+    let pointsAwarded = POINT_VALUES.REPORT_SUBMIT;
 
     const report = await Report.create(
       {
@@ -210,7 +202,26 @@ const createReport = async (userId, body) => {
     );
 
     await recordStatusChange(report.id, null, 'PENDING', userId, null, transaction);
-    await awardPoints(userId, pointsAwarded, { transaction });
+
+    await awardPoints(userId, POINT_VALUES.REPORT_SUBMIT, {
+      transaction,
+      referenceType: REFERENCE_TYPES.REPORT,
+      referenceId: report.id,
+      description: `Report submitted: ${reportCode}`,
+    });
+
+    if (corroborateDuplicateId) {
+      pointsAwarded += POINT_VALUES.DUPLICATE_CORROBORATE;
+      await awardPoints(userId, POINT_VALUES.DUPLICATE_CORROBORATE, {
+        transaction,
+        referenceType: REFERENCE_TYPES.DUPLICATE,
+        referenceId: corroborateDuplicateId,
+        description: 'Corroborated duplicate report',
+      });
+      await report.update({ pointsAwarded }, { transaction });
+    }
+
+    await checkReportBadges(userId, { transaction });
 
     await report.reload({ transaction });
     return {
@@ -334,8 +345,8 @@ const getReportById = async (reportId, user) => {
 };
 
 const statusPointsForTransition = (newStatus) => {
-  if (newStatus === 'IN_PROGRESS') return POINTS.IN_PROGRESS;
-  if (newStatus === 'RESOLVED') return POINTS.RESOLVED;
+  if (newStatus === 'IN_PROGRESS') return POINT_VALUES.REPORT_IN_PROGRESS;
+  if (newStatus === 'RESOLVED') return POINT_VALUES.REPORT_RESOLVED;
   return 0;
 };
 
@@ -365,11 +376,20 @@ const updateReportStatus = async (reportId, adminUserId, body) => {
 
     if (bonus > 0) {
       updates.pointsAwarded = report.pointsAwarded + bonus;
-      await awardPoints(report.submittedBy, bonus, { transaction });
+      await awardPoints(report.submittedBy, bonus, {
+        transaction,
+        referenceType: REFERENCE_TYPES.REPORT,
+        referenceId: report.id,
+        description: `Report status updated to ${status}`,
+      });
     }
 
     await report.update(updates, { transaction });
     await recordStatusChange(report.id, oldStatus, status, adminUserId, note, transaction);
+
+    if (status === 'RESOLVED') {
+      await checkReportBadges(report.submittedBy, { transaction });
+    }
 
     // FCM push on status change — wired when notifications module is added
 

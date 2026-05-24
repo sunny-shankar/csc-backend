@@ -147,6 +147,9 @@ module.exports = (sequelize, DataTypes) => {
     User.hasMany(models.FcmToken, { foreignKey: 'user_id', as: 'fcmTokens' });
     User.hasMany(models.RefreshToken, { foreignKey: 'user_id', as: 'refreshTokens' });
     User.hasMany(models.Report, { foreignKey: 'submitted_by', as: 'reports' });
+    User.hasMany(models.Task, { foreignKey: 'created_by', as: 'createdTasks' });
+    User.hasMany(models.TaskVolunteer, { foreignKey: 'user_id', as: 'taskVolunteers' });
+    User.hasMany(models.PointTransaction, { foreignKey: 'user_id', as: 'pointTransactions' });
   };
 
   return User;

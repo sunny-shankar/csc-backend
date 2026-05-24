@@ -24,6 +24,10 @@ const confirm = {
       then: Joi.required(),
       otherwise: Joi.optional(),
     }),
+    photoType: Joi.string().valid('before', 'after').when('purpose', {
+      is: 'task',
+      then: Joi.required(),
+    }),
   }),
 };
 

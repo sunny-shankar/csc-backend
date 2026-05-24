@@ -6,6 +6,9 @@ const authRoutes = require('../modules/auth/auth.routes');
 const usersRoutes = require('../modules/users/users.routes');
 const uploadsRoutes = require('../modules/uploads/uploads.routes');
 const reportsRoutes = require('../modules/reports/reports.routes');
+const tasksRoutes = require('../modules/tasks/tasks.routes');
+const pointsRoutes = require('../modules/points/points.routes');
+const leaderboardRoutes = require('../modules/leaderboard/leaderboard.routes');
 
 const router = Router();
 
@@ -16,6 +19,9 @@ v1.use('/auth', authRoutes);
 v1.use('/users', usersRoutes);
 v1.use('/uploads', uploadsRoutes);
 v1.use('/reports', reportsRoutes);
+v1.use('/tasks', tasksRoutes);
+v1.use('/points', pointsRoutes);
+v1.use('/leaderboard', leaderboardRoutes);
 router.use('/v1', v1);
 
 module.exports = router;
