@@ -28,7 +28,12 @@ const parsePagination = (query = {}) => {
 
 const parseDateOnly = (value) => {
   if (!value) return null;
-  const d = new Date(`${value}T00:00:00.000Z`);
+  if (value instanceof Date) {
+    return Number.isNaN(value.getTime()) ? null : value;
+  }
+  const datePart = String(value).slice(0, 10);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(datePart)) return null;
+  const d = new Date(`${datePart}T00:00:00.000Z`);
   return Number.isNaN(d.getTime()) ? null : d;
 };
 
