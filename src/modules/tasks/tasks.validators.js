@@ -12,13 +12,10 @@ const listQuery = {
   query: Joi.object({
     page: Joi.number().integer().min(1).default(1),
     limit: Joi.number().integer().min(1).max(100).default(20),
-    ward: Joi.string().trim().max(100),
+    title: Joi.string().trim().max(255),
     difficulty: Joi.string().valid(...TASK_DIFFICULTIES),
     status: Joi.string().valid(...TASK_STATUSES),
-    latitude: Joi.number().min(-90).max(90),
-    longitude: Joi.number().min(-180).max(180),
-    radius: Joi.number().min(1).max(50000).default(5000),
-  }).and('latitude', 'longitude'),
+  }),
 };
 
 const taskIdParams = {

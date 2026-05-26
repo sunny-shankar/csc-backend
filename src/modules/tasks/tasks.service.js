@@ -7,7 +7,7 @@ const {
   TaskVolunteer,
   User,
 } = require('../../models');
-const { withinRadiusLiteral, parseCoordPair } = require('../../utils/geo');
+const { parseCoordPair } = require('../../utils/geo');
 const AppError = require('../../utils/AppError');
 const s3 = require('../../utils/s3');
 const { awardPoints } = require('../../utils/points');
@@ -164,37 +164,8 @@ const listTasks = async (user, query) => {
     where.status = query.status;
   }
 
-  if (query.ward) where.ward = query.ward;
+  if (query.title) where.title = { [Op.iLike]: `%${query.title}%` };
   if (query.difficulty) where.difficulty = query.difficulty;
-
-  const hasRadiusFilter =
-    query.latitude !== undefined
-    && query.latitude !== ''
-    && query.longitude !== undefined
-    && query.longitude !== '';
-
-  if (hasRadiusFilter) {
-    const lat = parseFloat(query.latitude);
-    const lng = parseFloat(query.longitude);
-    const radiusM = parseFloat(query.radius) || 5000;
-    if (
-      Number.isNaN(lat)
-      || Number.isNaN(lng)
-      || lat < -90
-      || lat > 90
-      || lng < -180
-      || lng > 180
-    ) {
-      throw new AppError('Invalid latitude, longitude, or radius', 422, 'VALIDATION_ERROR');
-    }
-    if (Number.isNaN(radiusM) || radiusM < 1 || radiusM > 50000) {
-      throw new AppError('Radius must be between 1 and 50000 meters', 422, 'VALIDATION_ERROR');
-    }
-    where[Op.and] = [
-      ...(where[Op.and] || []),
-      withinRadiusLiteral(sequelize, { lat, lng, radiusM }),
-    ];
-  }
 
   const { rows, count } = await Task.findAndCountAll({
     where,
