@@ -38,7 +38,7 @@ const listQuery = {
     limit: Joi.number().integer().min(1).max(100).default(20),
     status: Joi.string().valid(...REPORT_STATUSES),
     category: Joi.string().valid(...categories),
-    ward: Joi.string().trim().max(100),
+    code: Joi.string().trim().max(100),
     reporter: Joi.string().uuid(),
     dateFrom: Joi.date().iso(),
     dateTo: Joi.date().iso().when('dateFrom', {

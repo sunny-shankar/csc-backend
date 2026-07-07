@@ -11,6 +11,7 @@ const {
   generateRefreshToken,
   hashToken,
 } = require('../../utils/jwt');
+const s3 = require('../../utils/s3');
 
 const parseRefreshExpiry = () => {
   const raw = env.jwt.refreshExpiresIn;
@@ -94,11 +95,16 @@ const issueTokens = async (user) => {
     expiresAt,
   });
 
+  const profile = user.toProfileJSON({ includePrivate: true });
+
   return {
     accessToken,
     refreshToken,
     expiresIn: env.jwt.accessExpiresIn,
-    user: user.toProfileJSON({ includePrivate: true }),
+    user: {
+      ...profile,
+      profilePhotoUrl: await s3.viewUrlForKey(profile.profilePhoto),
+    },
   };
 };
 

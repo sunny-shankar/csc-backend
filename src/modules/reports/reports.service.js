@@ -254,8 +254,8 @@ const buildListWhere = (query, { userId, admin = false } = {}) => {
     where.category = query.category;
   }
 
-  if (query.ward) {
-    where['$submitter.ward$'] = query.ward;
+  if (query.code) {
+    where.reportCode = { [Op.iLike]: `%${query.code}%` };
   }
 
   if (query.reporter) {
@@ -281,14 +281,14 @@ const listReports = async (user, query, { admin = false } = {}) => {
   const { page, limit, offset } = parsePagination(query);
   const where = buildListWhere(query, { userId: user.id, admin });
 
-  const needsSubmitter = admin || Boolean(query.ward);
+  const needsSubmitter = admin;
   const include = needsSubmitter
     ? [
         {
           model: User,
           as: 'submitter',
           attributes: ['id', 'name', 'ward', 'phone'],
-          required: Boolean(query.ward),
+          required: false,
         },
       ]
     : [];
