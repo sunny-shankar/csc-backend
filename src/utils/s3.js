@@ -57,7 +57,7 @@ const extensionFromContentType = (contentType, fileName) => {
   );
 };
 
-const buildObjectKey = (purpose, userId, { reportId, taskId, eventId }, ext) => {
+const buildObjectKey = (purpose, userId, { reportId, taskId, eventId, bannerId }, ext) => {
   const id = randomUUID();
 
   switch (purpose) {
@@ -77,12 +77,16 @@ const buildObjectKey = (purpose, userId, { reportId, taskId, eventId }, ext) => 
       const folder = eventId || `pending/${userId}`;
       return `events/${folder}/${id}.${ext}`;
     }
+    case 'banner': {
+      const folder = bannerId || `pending/${userId}`;
+      return `banners/${folder}/${id}.${ext}`;
+    }
     default:
       throw new AppError('Invalid upload purpose', 422, 'VALIDATION_ERROR');
   }
 };
 
-const assertKeyOwnedByUser = (key, userId, purpose, { reportId, taskId, eventId }) => {
+const assertKeyOwnedByUser = (key, userId, purpose, { reportId, taskId, eventId, bannerId }) => {
   const allowedPrefixes = {
     avatar: `avatars/${userId}/`,
     report: reportId
@@ -92,6 +96,9 @@ const assertKeyOwnedByUser = (key, userId, purpose, { reportId, taskId, eventId 
     event: eventId
       ? `events/${eventId}/`
       : `events/pending/${userId}/`,
+    banner: bannerId
+      ? `banners/${bannerId}/`
+      : `banners/pending/${userId}/`,
   };
 
   const prefix = allowedPrefixes[purpose];
@@ -129,9 +136,9 @@ const viewUrlForKey = async (key) => {
 
 const createPresignedUpload = async (userId, payload) => {
   const client = requireS3();
-  const { purpose, contentType, fileName, reportId, taskId, eventId } = payload;
+  const { purpose, contentType, fileName, reportId, taskId, eventId, bannerId } = payload;
   const ext = extensionFromContentType(contentType, fileName);
-  const key = buildObjectKey(purpose, userId, { reportId, taskId, eventId }, ext);
+  const key = buildObjectKey(purpose, userId, { reportId, taskId, eventId, bannerId }, ext);
 
   const command = new PutObjectCommand({
     Bucket: env.s3.bucket,
@@ -215,8 +222,8 @@ const stripExifFromBuffer = async (buffer, contentType) => {
   return pipeline.toBuffer();
 };
 
-const confirmUpload = async (userId, { key, purpose, reportId, taskId, eventId }) => {
-  assertKeyOwnedByUser(key, userId, purpose, { reportId, taskId, eventId });
+const confirmUpload = async (userId, { key, purpose, reportId, taskId, eventId, bannerId }) => {
+  assertKeyOwnedByUser(key, userId, purpose, { reportId, taskId, eventId, bannerId });
 
   const head = await headObject(key);
 
@@ -256,7 +263,10 @@ const canUserAccessKey = (key, userId, { isAdmin = false } = {}) => {
   if (isAdmin && key.startsWith('avatars/')) return true;
   if (isAdmin && key.startsWith('tasks/')) return true;
   if (isAdmin && key.startsWith('events/')) return true;
+  if (isAdmin && key.startsWith('banners/')) return true;
   if (key.startsWith(`events/pending/${userId}/`)) return true;
+  if (key.startsWith(`banners/pending/${userId}/`)) return true;
+  if (/^banners\/[0-9a-f-]{36}\//i.test(key)) return true;
   const parts = key.split('/');
   if (parts[0] === 'tasks' && parts[2] === userId) return true;
   if (/^reports\/[0-9a-f-]{36}\//i.test(key)) return true;
@@ -297,6 +307,14 @@ const isValidEventImageKey = (key, userId, eventId = null) => {
   return key.startsWith(`events/pending/${userId}/`);
 };
 
+const isValidBannerImageKey = (key, userId, bannerId = null) => {
+  if (bannerId) {
+    return key.startsWith(`banners/${bannerId}/`)
+      || key.startsWith(`banners/pending/${userId}/`);
+  }
+  return key.startsWith(`banners/pending/${userId}/`);
+};
+
 module.exports = {
   ALLOWED_CONTENT_TYPES,
   createPresignedUpload,
@@ -306,6 +324,7 @@ module.exports = {
   isValidReportPhotoKey,
   isValidAvatarKey,
   isValidEventImageKey,
+  isValidBannerImageKey,
   publicUrlForKey,
   viewUrlForKey,
   isS3Configured,

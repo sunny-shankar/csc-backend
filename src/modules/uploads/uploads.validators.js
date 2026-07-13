@@ -4,7 +4,7 @@ const Joi = require('joi');
 
 const presign = {
   body: Joi.object({
-    purpose: Joi.string().valid('avatar', 'report', 'task', 'event').required(),
+    purpose: Joi.string().valid('avatar', 'report', 'task', 'event', 'banner').required(),
     contentType: Joi.string()
       .valid('image/jpeg', 'image/png', 'image/webp')
       .default('image/jpeg'),
@@ -12,13 +12,14 @@ const presign = {
     reportId: Joi.string().uuid().optional(),
     taskId: Joi.string().uuid().optional(),
     eventId: Joi.string().uuid().optional(),
+    bannerId: Joi.string().uuid().optional(),
   }),
 };
 
 const confirm = {
   body: Joi.object({
     key: Joi.string().trim().min(10).max(512).required(),
-    purpose: Joi.string().valid('avatar', 'report', 'task', 'event').required(),
+    purpose: Joi.string().valid('avatar', 'report', 'task', 'event', 'banner').required(),
     reportId: Joi.string().uuid().optional(),
     taskId: Joi.string().uuid().when('purpose', {
       is: 'task',
@@ -31,6 +32,11 @@ const confirm = {
     }),
     eventId: Joi.string().uuid().when('purpose', {
       is: 'event',
+      then: Joi.optional(),
+      otherwise: Joi.forbidden(),
+    }),
+    bannerId: Joi.string().uuid().when('purpose', {
+      is: 'banner',
       then: Joi.optional(),
       otherwise: Joi.forbidden(),
     }),
